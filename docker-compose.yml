@@ -1,0 +1,161 @@
+version: '3.9'
+
+services:
+  # ============================================
+  # Backend API (FastAPI)
+  # ============================================
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: consulta-cnpj-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Database configuration
+      - RECEITA_DB_HOST=${RECEITA_DB_HOST}
+      - RECEITA_DB_PORT=${RECEITA_DB_PORT:-5432}
+      - RECEITA_DB_NAME=${RECEITA_DB_NAME}
+      - RECEITA_DB_USER=${RECEITA_DB_USER}
+      - RECEITA_DB_PASSWORD=${RECEITA_DB_PASSWORD}
+
+      # API configuration
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - API_RELOAD=${API_RELOAD:-false}
+      - API_DEBUG=${API_DEBUG:-false}
+
+      # CORS
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+
+      # Upload configuration
+      - MAX_UPLOAD_SIZE=${MAX_UPLOAD_SIZE:-10485760}
+      - UPLOAD_DIR=backend/uploads
+
+      # Logging
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+    volumes:
+      # Persist uploaded files
+      - backend-uploads:/app/backend/uploads
+
+      # Mount source code for development (hot reload)
+      # Uncomment the lines below for development mode
+      # - ./backend:/app/backend
+      # - ./scripts:/app/scripts
+    networks:
+      - consulta-cnpj-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - postgres  # Optional: if using local postgres
+    labels:
+      - "com.consulta-cnpj.service=backend"
+      - "com.consulta-cnpj.description=FastAPI Backend"
+
+  # ============================================
+  # Frontend (Nuxt 3)
+  # ============================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NUXT_PUBLIC_API_URL=${NUXT_PUBLIC_API_URL:-http://localhost:8000}
+    container_name: consulta-cnpj-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NUXT_PUBLIC_API_URL=${NUXT_PUBLIC_API_URL:-http://backend:8000}
+      - PORT=3000
+    networks:
+      - consulta-cnpj-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      backend:
+        condition: service_healthy
+    labels:
+      - "com.consulta-cnpj.service=frontend"
+      - "com.consulta-cnpj.description=Nuxt 3 Frontend"
+
+  # ============================================
+  # PostgreSQL (Development Only)
+  # ============================================
+  # Uncomment this service if you want a local database for development
+  # For production, use an external managed database (AWS RDS, etc)
+
+  postgres:
+    image: postgres:14-alpine
+    container_name: consulta-cnpj-postgres-dev
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=${POSTGRES_DEV_DB:-consulta_cnpj_dev}
+      - POSTGRES_USER=${POSTGRES_DEV_USER:-devuser}
+      - POSTGRES_PASSWORD=${POSTGRES_DEV_PASSWORD:-devpassword}
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - consulta-cnpj-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_DEV_USER:-devuser}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - development  # Only start with: docker-compose --profile development up
+    labels:
+      - "com.consulta-cnpj.service=database"
+      - "com.consulta-cnpj.description=Development PostgreSQL"
+
+  # ============================================
+  # Nginx Reverse Proxy (Optional for Production)
+  # ============================================
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: consulta-cnpj-nginx
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+  #     - ./nginx/ssl:/etc/nginx/ssl:ro
+  #   networks:
+  #     - consulta-cnpj-network
+  #   depends_on:
+  #     - backend
+  #     - frontend
+
+# ============================================
+# Networks
+# ============================================
+networks:
+  consulta-cnpj-network:
+    name: consulta-cnpj-network
+    driver: bridge
+
+# ============================================
+# Volumes
+# ============================================
+volumes:
+  backend-uploads:
+    name: consulta-cnpj-uploads
+    driver: local
+  postgres-data:
+    name: consulta-cnpj-postgres-data
+    driver: local

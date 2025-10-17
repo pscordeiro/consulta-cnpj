@@ -1,0 +1,16 @@
+[project]
+name = "cnae-empresa-processor"
+version = "1.0.0"
+description = "API e Frontend para consulta de CNPJs na base da Receita Federal"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0.0",
+    "openpyxl>=3.1.0",
+    "asyncpg>=0.29.0",
+    "python-dotenv>=1.0.0",
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
+    "python-multipart>=0.0.6",
+]

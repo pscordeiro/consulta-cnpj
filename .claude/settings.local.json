@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(\"C:\\Users\\paulo.cordeiro\\.local\\bin\\uv.exe\" run python scripts/processar_cnpjs.py)",
+      "Bash(mv:*)",
+      "Bash(rm:*)",
+      "Bash(git init:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
